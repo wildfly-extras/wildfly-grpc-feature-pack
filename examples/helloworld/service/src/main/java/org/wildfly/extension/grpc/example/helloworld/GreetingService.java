@@ -7,7 +7,7 @@ package org.wildfly.extension.grpc.example.helloworld;
 import jakarta.enterprise.context.ApplicationScoped;
 
 @ApplicationScoped
-public class GreetingService {
+class GreetingService {
 
     public String greet(final String name) {
         return "Hello " + name;
