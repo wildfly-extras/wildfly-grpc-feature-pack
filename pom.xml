@@ -90,7 +90,7 @@
         <version.jandex.plugin>3.6.1</version.jandex.plugin>
         <version.keytool.plugin>2.1.0</version.keytool.plugin>
         <version.license.plugin>5.1.2</version.license.plugin>
-        <version.wildfly.plugin>6.2.0.Final</version.wildfly.plugin>
+        <version.wildfly.plugin>6.2.1.Final</version.wildfly.plugin>
 
         <!-- Repos, URLs & protocols -->
         <maven.repository.protocol>https</maven.repository.protocol>
