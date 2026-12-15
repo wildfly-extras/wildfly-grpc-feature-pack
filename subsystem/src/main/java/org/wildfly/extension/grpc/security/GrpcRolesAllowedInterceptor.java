@@ -40,8 +40,15 @@ public class GrpcRolesAllowedInterceptor {
         if (rolesAllowed != null && rolesAllowed.value().length > 0) {
             final SecurityDomain domain = SecurityDomain.getCurrent();
             final SecurityIdentity identity = domain == null ? null : domain.getCurrentSecurityIdentity();
-            final boolean hasRole = identity != null && !identity.isAnonymous()
-                    && Arrays.stream(rolesAllowed.value()).anyMatch(identity.getRoles()::contains);
+            boolean hasRole = false;
+            if (identity != null && !identity.isAnonymous()) {
+                for (String role : rolesAllowed.value()) {
+                    if (identity.getRoles().contains(role)) {
+                        hasRole = true;
+                        break;
+                    }
+                }
+            }
             if (!hasRole) {
                 throw LOGGER.accessDenied(Arrays.toString(rolesAllowed.value()));
             }
