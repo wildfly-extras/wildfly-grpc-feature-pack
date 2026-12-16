@@ -28,9 +28,12 @@ import io.grpc.ServerInterceptor;
  *
  * <p>
  * Authentication is performed by WildFly's {@code ElytronContextAssociationHandler} in the
- * WAR's handler chain — no custom auth logic is needed here. The WAR must configure a security
- * domain via {@code jboss-web.xml} and a matching {@code application-security-domain} mapping
- * in the Undertow subsystem.
+ * WAR's handler chain — no custom auth logic is needed here. Under constraint-driven
+ * authentication ({@code <proactive-authentication>false</proactive-authentication>} in
+ * {@code jboss-web.xml}), {@link GrpcElytronIdentityFilter} triggers the authentication
+ * for gRPC requests that carry credentials. The WAR must configure a security domain via
+ * {@code jboss-web.xml} and a matching {@code application-security-domain} mapping in the
+ * Undertow subsystem.
  */
 public final class ElytronSecurityIdentityInterceptor implements ServerInterceptor {
 
@@ -42,8 +45,7 @@ public final class ElytronSecurityIdentityInterceptor implements ServerIntercept
     @Override
     public <ReqT, RespT> ServerCall.Listener<ReqT> interceptCall(
             ServerCall<ReqT, RespT> call, Metadata headers, ServerCallHandler<ReqT, RespT> next) {
-        final SecurityIdentity identity =
-                GrpcElytronIdentityContext.claim(headers.get(GrpcElytronIdentityContext.HEADER_KEY));
+        final SecurityIdentity identity = GrpcElytronIdentityContext.claim(headers.get(GrpcElytronIdentityContext.HEADER_KEY));
 
         if (identity == null) {
             return next.startCall(call, headers);
