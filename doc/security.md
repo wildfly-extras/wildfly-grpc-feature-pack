@@ -133,8 +133,8 @@ between callers whose HTTP/2 streams share one TCP connection.
 A built-in gRPC `ServerInterceptor` that runs on every inbound call. It:
 
 1. Claims the identity using the one-time token from the internal request metadata
-2. Wraps all listener callbacks (`onMessage`, `onHalfClose`, `onCancel`, `onComplete`,
-   `onReady`) with `SecurityIdentity.runAs()` so that:
+2. Wraps `startCall()` and all listener callbacks (`onMessage`, `onHalfClose`, `onCancel`,
+   `onComplete`, `onReady`) with `SecurityIdentity.runAs()` so that:
    - `SecurityDomain.getCurrent().getCurrentSecurityIdentity()` returns the identity on
      gRPC executor threads
    - `@RolesAllowed` CDI interceptors work transparently
@@ -142,6 +142,43 @@ A built-in gRPC `ServerInterceptor` that runs on every inbound call. It:
 
 For unauthenticated requests where no identity is found, the interceptor passes through
 without wrapping.
+
+---
+
+## Which Code Sees the Caller Identity
+
+The bridge associates the identity around **`startCall()`** and around individual
+**listener callbacks** (`onMessage`, `onHalfClose`, `onReady`, `onCancel`, `onComplete`).
+gRPC invokes those on a shared gRPC executor thread — not the Undertow request thread —
+and each `runAs()` wrapper restores the previous (anonymous) identity when the
+invocation returns, so executor threads never retain a caller's identity between
+invocations.
+
+Wrapping `startCall()` matters because where the *initial service method invocation*
+happens depends on the RPC type (`io.grpc.stub.ServerCalls` invokes it from different
+callbacks):
+
+- **Unary and server-streaming**: the service method executes from `onHalfClose` (after
+  the single request message has arrived) — a wrapped listener callback.
+- **Client-streaming and bidirectional**: the service method executes during
+  `startCall` (it *returns* the request `StreamObserver`), before any listener callback
+  exists — hence the explicit `runAs()` around `startCall()`.
+
+In both cases the service method sees that RPC's caller identity.
+
+| Invocation point | When it happens | Caller identity visible? |
+|---|---|---|
+| Service construction, CDI initialization, `bindService()` | Deployment setup | No — no request caller exists |
+| Application interceptor `interceptCall()` | A particular RPC's headers have arrived (on a gRPC executor thread) | Yes — executes inside the bridge's wrapped `startCall()` |
+| Initial service method invocation — all RPC types | `onHalfClose` (unary, server-streaming) or inside `startCall()` (client-streaming, bidirectional) | Yes — that RPC's caller identity |
+| Request `StreamObserver` callbacks (`onNext`, `onError`, `onCompleted`) of the observer returned by the service method | Messages arrive, input completes or fails | Yes — driven by the wrapped `onMessage`/`onHalfClose` listener callbacks |
+| Readiness, cancellation and completion callbacks (`onReady`, `onCancel`, `onComplete`) | During processing or termination | Yes — wrapped with `runAs()` |
+| Application-created asynchronous work | Application schedules its own task | Only if submitted from a wrapped invocation **and** executed on a WildFly-managed executor (EE Concurrency `ManagedExecutorService` captures the current identity at submission). On application-managed threads the application must propagate the identity itself |
+| Return from each invocation/callback | Thread becomes available for other work | `runAs()` restores the previous identity |
+
+The identity is transferred by a one-time token in the internal request metadata, not by
+a thread-local, so the bridge works regardless of which thread gRPC uses for `startCall`
+and listener callbacks.
 
 ---
 

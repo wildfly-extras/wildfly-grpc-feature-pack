@@ -18,13 +18,22 @@ import io.grpc.ServerInterceptor;
 /**
  * Built-in {@link ServerInterceptor} that bridges the Elytron {@link SecurityIdentity}
  * (set by {@code ElytronContextAssociationHandler} on the Undertow request thread) to
- * gRPC executor threads by wrapping every listener callback with
+ * gRPC executor threads by wrapping {@code startCall()} and every listener callback with
  * {@link SecurityIdentity#runAs} so that:
  * <ul>
  * <li>{@link SecurityDomain#getCurrent()}.{@link SecurityDomain#getCurrentSecurityIdentity()}
  * returns a non-null identity on gRPC executor threads, enabling Elytron-aware CDI
  * interceptors (e.g. {@code @RolesAllowed}) to work transparently.</li>
  * </ul>
+ *
+ * <p>
+ * Both {@code ServerCallHandler.startCall()} and every listener callback it returns are
+ * wrapped with {@link SecurityIdentity#runAs}. Wrapping {@code startCall()} matters
+ * because for client-streaming and bidirectional RPCs the service method executes inside
+ * {@code startCall()} (it returns the request {@code StreamObserver}), before any
+ * listener callback exists. For unary and server-streaming RPCs the service method
+ * executes from {@code onHalfClose()}. In both cases the service method — and any
+ * application interceptor's {@code interceptCall()} — sees that RPC's caller identity.
  *
  * <p>
  * Authentication is performed by WildFly's {@code ElytronContextAssociationHandler} in the
@@ -51,9 +60,13 @@ public final class ElytronSecurityIdentityInterceptor implements ServerIntercept
             return next.startCall(call, headers);
         }
 
-        // Wrap listener callbacks with runAs() so SecurityDomain.getCurrent() returns
-        // the identity on gRPC executor threads — required for @RolesAllowed CDI interceptors.
-        final ServerCall.Listener<ReqT> delegate = next.startCall(call, headers);
+        // Wrap startCall() and listener callbacks with runAs() so SecurityDomain.getCurrent()
+        // returns the identity on gRPC executor threads — required for @RolesAllowed CDI
+        // interceptors. startCall() must be wrapped too: for client-streaming and
+        // bidirectional RPCs the service method executes inside startCall(), before any
+        // listener callback exists.
+        final ServerCall.Listener<ReqT> delegate = identity.runAs(
+                (PrivilegedAction<ServerCall.Listener<ReqT>>) () -> next.startCall(call, headers));
         return new SimpleForwardingServerCallListener<>(delegate) {
             @Override
             public void onMessage(ReqT message) {

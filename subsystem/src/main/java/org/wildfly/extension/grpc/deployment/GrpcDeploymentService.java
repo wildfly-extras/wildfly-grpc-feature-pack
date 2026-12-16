@@ -71,8 +71,9 @@ class GrpcDeploymentService implements Service {
             final List<ServerInterceptor> interceptors = createInterceptors();
             // Prepend the identity bridge interceptor so the identity captured from
             // ElytronContextAssociationHandler is associated with gRPC executor callbacks.
-            // This runs in interceptCall() on the Undertow request thread, before gRPC dispatches
-            // the call to its executor — so the security context is captured before thread switch.
+            // interceptCall() itself runs on a gRPC executor thread (gRPC dispatches startCall
+            // to its executor before any listener callback); the identity travels from the
+            // Undertow request thread via the one-time token metadata, not a thread-local.
             final List<ServerInterceptor> allInterceptors = new ArrayList<>();
             allInterceptors.add(ElytronSecurityIdentityInterceptor.INSTANCE);
             allInterceptors.addAll(interceptors);
