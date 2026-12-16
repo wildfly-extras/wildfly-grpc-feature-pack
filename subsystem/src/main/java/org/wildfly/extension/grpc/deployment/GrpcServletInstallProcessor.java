@@ -9,6 +9,7 @@ import static org.wildfly.extension.grpc._private.GrpcLogger.LOGGER;
 import java.util.List;
 
 import jakarta.servlet.DispatcherType;
+
 import org.jboss.as.server.deployment.DeploymentPhaseContext;
 import org.jboss.as.server.deployment.DeploymentUnit;
 import org.jboss.as.server.deployment.DeploymentUnitProcessor;
@@ -19,7 +20,6 @@ import io.grpc.BindableService;
 import io.grpc.servlet.jakarta.GrpcServlet;
 import io.grpc.servlet.jakarta.ServletServerBuilder;
 import io.grpc.util.MutableHandlerRegistry;
-import io.undertow.security.api.AuthenticationMode;
 import io.undertow.servlet.Servlets;
 import io.undertow.servlet.util.ImmediateInstanceFactory;
 
@@ -32,6 +32,12 @@ import io.undertow.servlet.util.ImmediateInstanceFactory;
  * deployment pipeline — including {@code ElytronContextAssociationHandler} — runs
  * for every gRPC request, making per-WAR security domains work without any custom
  * security infrastructure in the gRPC subsystem.
+ * <p>
+ * The processor makes no security-policy decisions: the deployment's configured
+ * authentication mode is respected. Under constraint-driven authentication
+ * ({@code <proactive-authentication>false</proactive-authentication>} in
+ * {@code jboss-web.xml}), {@link GrpcElytronIdentityFilter} triggers authentication
+ * itself for gRPC requests that carry credentials.
  */
 public class GrpcServletInstallProcessor implements DeploymentUnitProcessor {
 
@@ -53,10 +59,6 @@ public class GrpcServletInstallProcessor implements DeploymentUnitProcessor {
             return;
         }
 
-        // Note: UndertowAttachments.RESOLVED_SECURITY_DOMAIN may not be set yet at
-        // POST_MODULE phase. We defer the security-domain check into the servlet
-        // extension callback where DeploymentInfo is fully populated.
-
         final MutableHandlerRegistry registry = new MutableHandlerRegistry();
         final GrpcServlet grpcServlet = new ServletServerBuilder()
                 .maxInboundMessageSize(maxInboundMessageSize)
@@ -76,26 +78,6 @@ public class GrpcServletInstallProcessor implements DeploymentUnitProcessor {
                             .setAsyncSupported(true));
                     deploymentInfo.addFilterUrlMapping("grpc-elytron-identity", "/grpc-dispatch/*",
                             DispatcherType.REQUEST);
-
-                    // Read RESOLVED_SECURITY_DOMAIN here (inside the servlet extension callback)
-                    // rather than at POST_MODULE time, because it is set by WildFly's deployment
-                    // processors that run before deploymentManager.deploy() is called (RUNTIME).
-                    final boolean hasSecurityDomain =
-                            deploymentUnit.getAttachment(UndertowAttachments.RESOLVED_SECURITY_DOMAIN) != null;
-
-                    // Force PRO_ACTIVE authentication so ElytronContextAssociationHandler processes
-                    // credentials on every request even without security constraints.
-                    // Conditions: WAR must have application security domain AND not use CLIENT_CERT
-                    // (CLIENT_CERT auth is TLS-level; forcing PRO_ACTIVE causes 403 challenges).
-                    if (hasSecurityDomain) {
-                        final io.undertow.servlet.api.LoginConfig lc = deploymentInfo.getLoginConfig();
-                        final boolean isClientCert = lc != null && lc.getAuthMethods().stream()
-                                .anyMatch(m -> "CLIENT_CERT".equalsIgnoreCase(m.getName()));
-                        if (!isClientCert) {
-                            deploymentInfo.setAuthenticationMode(AuthenticationMode.PRO_ACTIVE);
-                        }
-                    }
-
                 });
 
         deploymentUnit.putAttachment(GrpcDeploymentAttachments.GRPC_HANDLER_REGISTRY, registry);

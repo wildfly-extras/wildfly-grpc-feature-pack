@@ -39,15 +39,17 @@ import messages.HelloRequest;
  * using the Elytron {@link org.wildfly.security.auth.server.SecurityIdentity} propagated by the
  * subsystem's built-in {@code ElytronSecurityIdentityInterceptor}.
  *
- * <p>The test configures an Elytron filesystem-realm with:
+ * <p>
+ * The test configures an Elytron filesystem-realm with:
  * <ul>
- *   <li>Alice assigned the group {@code grpc-user} (mapped to a role via
- *       {@code simple-role-decoder}).</li>
- *   <li>A security domain wired into Undertow's {@code application-security-domain} so that
- *       {@code SecurityDomain.getCurrent()} is available inside the WAR handler chain.</li>
+ * <li>Alice assigned the group {@code grpc-user} (mapped to a role via
+ * {@code simple-role-decoder}).</li>
+ * <li>A security domain wired into Undertow's {@code application-security-domain} so that
+ * {@code SecurityDomain.getCurrent()} is available inside the WAR handler chain.</li>
  * </ul>
  *
- * <p>The {@link RolesAllowedGreeterServiceImpl} gRPC service injects a CDI bean
+ * <p>
+ * The {@link RolesAllowedGreeterServiceImpl} gRPC service injects a CDI bean
  * ({@link RoleProtectedGreetingService}) whose {@code greet()} method performs an explicit
  * role check against the Elytron identity associated with the CDI invocation.
  * Access is granted only when the caller's identity carries the {@code grpc-user} role.
@@ -118,8 +120,9 @@ public class RolesAllowedSecurityIdentityTest {
             builder.addStep(op);
 
             // 5. Undertow application-security-domain mapping.
-            // override-deployment-config=true forces PRO_ACTIVE mode so credentials are
-            // processed on every request, enabling SecurityDomain.getCurrent() in interceptCall().
+            // override-deployment-config=true makes this WAR use the Elytron http-authentication-factory.
+            // Authentication runs proactively (the servlet container's default proactive-authentication=true),
+            // so credentials are processed on every request even without security constraints.
             ModelNode appDomainAddress = Operations.createAddress(
                     "subsystem", "undertow", "application-security-domain", DOMAIN_NAME);
             op = Operations.createAddOperation(appDomainAddress);
@@ -169,22 +172,22 @@ public class RolesAllowedSecurityIdentityTest {
     // jboss-web.xml declares the security domain so WildFly activates the CDI security
     // interceptors that enforce @RolesAllowed for this deployment.
     private static final String JBOSS_WEB_XML = """
-              <?xml version="1.0" encoding="UTF-8"?>
-              <jboss-web>
-                  <security-domain>%s</security-domain>
-              </jboss-web>
-              """.formatted(DOMAIN_NAME);
+            <?xml version="1.0" encoding="UTF-8"?>
+            <jboss-web>
+                <security-domain>%s</security-domain>
+            </jboss-web>
+            """.formatted(DOMAIN_NAME);
 
     // Minimal web.xml required so WildFly parses jboss-web.xml into WarMetaData.
     private static final String WEB_XML = """
-              <?xml version="1.0" encoding="UTF-8"?>
-              <web-app xmlns="https://jakarta.ee/xml/ns/jakartaee" version="6.0">
-                  <login-config>
-                      <auth-method>BASIC</auth-method>
-                      <realm-name>%s</realm-name>
-                  </login-config>
-              </web-app>
-              """.formatted(REALM_NAME);
+            <?xml version="1.0" encoding="UTF-8"?>
+            <web-app xmlns="https://jakarta.ee/xml/ns/jakartaee" version="6.0">
+                <login-config>
+                    <auth-method>BASIC</auth-method>
+                    <realm-name>%s</realm-name>
+                </login-config>
+            </web-app>
+            """.formatted(REALM_NAME);
 
     @Deployment
     public static Archive<?> createTestArchive() {
