@@ -88,7 +88,7 @@
         <version.galleon.plugin>8.2.4.Final</version.galleon.plugin>
         <version.impsort.plugin>1.13.0</version.impsort.plugin>
         <version.jandex.plugin>3.6.1</version.jandex.plugin>
-        <version.keytool.plugin>2.1.0</version.keytool.plugin>
+        <version.keytool.plugin>2.1.1</version.keytool.plugin>
         <version.license.plugin>5.1.2</version.license.plugin>
         <version.wildfly.plugin>6.2.1.Final</version.wildfly.plugin>
 
@@ -276,7 +276,7 @@
                 <plugin>
                     <groupId>org.codehaus.mojo</groupId>
                     <artifactId>keytool-maven-plugin</artifactId>
-                    <version>2.1.0</version>
+                    <version>2.1.1</version>
                 </plugin>
                 <plugin>
                     <groupId>org.wildfly.plugins</groupId>
